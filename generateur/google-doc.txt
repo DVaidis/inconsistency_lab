@@ -1,0 +1,5 @@
+COLLE-ICI-LE-LIEN-DU-GOOGLE-DOC
+# Remplace la première ligne par le lien du Google Doc qui alimente le site
+# (ex. https://docs.google.com/document/d/xxxxxxxx/edit).
+# Le Doc doit être partagé : « Tous les utilisateurs disposant du lien » › Lecteur.
+# Tant qu'aucun lien n'est indiqué, le site utilise generateur/contenu-secours.docx.

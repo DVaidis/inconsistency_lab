@@ -1,0 +1,5 @@
+Photos de l'équipe.
+Le plus simple : insérer la photo dans la case « Photo » de la personne, dans le Google Doc.
+Sinon, déposer ici un fichier nommé comme l'identifiant de sa page (ex. lara.anaelle.jpg) :
+il sert quand le Doc n'a pas de photo pour cette personne.
+Format portrait conseillé (4:5), au moins 600 px de large. Sans photo, les initiales s'affichent.
