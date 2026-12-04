@@ -13,7 +13,8 @@
     pubsPerColumn: 3,
     web3formsKey: "502b2f2e-a6a6-41f5-8dfe-ddb9fb9c55ec",
     contactEmail: "david.vaidis@univ-tlse2.fr",
-    excludeDois: []
+    excludeDois: [],
+    addDois: []
   };
   if (window.IL_CONFIG) for (var ck in window.IL_CONFIG) if (window.IL_CONFIG[ck] !== "" && window.IL_CONFIG[ck] != null) CONFIG[ck] = window.IL_CONFIG[ck];
 
@@ -133,12 +134,66 @@
       oa.appendChild(document.createTextNode(t("Open access", "Accès ouvert")));
       meta.appendChild(oa);
     }
-    var d = el("a", null, "DOI ↗"); d.href = "https://doi.org/" + p.doi; meta.appendChild(d);
+    if (p.doi || p.url) { var d = el("a", null, p.doi ? "DOI ↗" : t("Article ↗", "Article ↗")); d.href = p.doi ? "https://doi.org/" + p.doi : p.url; meta.appendChild(d); }
     if (p.hal) { var h = el("a", null, "HAL ↗"); h.href = p.hal; meta.appendChild(h); }
     ref.appendChild(meta);
     li.appendChild(ref);
     return li;
   }
+  /* Chargement OpenAlex commun : travaux liés à l'ORCID + DOI ajoutés dans le Doc.
+     Position d'auteur : par ORCID, sinon par nom (« Vaidis »). OpenAlex coupe la liste
+     d'auteurs à 100 dans ses réponses : au-delà, on classe en Big Team Science. */
+  var OA_SELECT = "&select=doi,title,language,publication_year,publication_date,cited_by_count,open_access,authorships,locations,primary_location,id";
+  function oaToPub(w) {
+    if (!w.title) return null;
+    var doi = w.doi ? w.doi.replace("https://doi.org/", "").toLowerCase() : "";
+    // « DOI à exclure » : un DOI, un identifiant OpenAlex (W123…) ou un extrait du titre
+    var wid = String(w.id || "").split("/").pop().toLowerCase(), tl = w.title.toLowerCase();
+    var hit = CONFIG.excludeDois.some(function (x) {
+      x = String(x).toLowerCase().trim();
+      return x && (x === doi || x === wid || (x.length > 15 && tl.indexOf(x) >= 0));
+    });
+    if (hit) return null;
+    var au = w.authorships || [], idx = -1, i;
+    for (i = 0; i < au.length; i++) { var o = au[i].author && au[i].author.orcid; if (o && o.indexOf(CONFIG.orcid) >= 0) { idx = i; break; } }
+    if (idx < 0) for (i = 0; i < au.length; i++) {
+      var nm = ((au[i].author && au[i].author.display_name) || "") + " " + (au[i].raw_author_name || "");
+      if (/vaidis/i.test(nm)) { idx = i; break; }
+    }
+    var truncated = au.length >= 100;
+    var key = idx === 0 || idx === 1 || (idx > 1 && !truncated && idx === au.length - 1);
+    if (idx < 0) key = au.length < 10;
+    var hal = null;
+    (w.locations || []).forEach(function (l) { var u = l.landing_page_url || ""; if (!hal && /hal\.science|archives-ouvertes\.fr/.test(u)) hal = u.replace(/\/document$/, ""); });
+    var pl = w.primary_location || {};
+    return {
+      y: w.publication_year, date: w.publication_date || String(w.publication_year), t: w.title.replace(/\.$/, "") + ".",
+      j: (pl.source && pl.source.display_name) || "", doi: doi, url: pl.landing_page_url || w.id || "",
+      c: w.cited_by_count || 0, oa: !!(w.open_access && w.open_access.is_oa), hal: hal, lang: w.language,
+      cat: key ? "key" : "bts"
+    };
+  }
+  function loadPubs() {
+    function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+    var reqs = [get("https://api.openalex.org/works?filter=author.orcid:" + CONFIG.orcid + ",type:article|review&per-page=200&sort=publication_date:desc" + OA_SELECT)];
+    var add = (CONFIG.addDois || []).map(function (x) { return String(x).trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""); }).filter(Boolean);
+    if (add.length) reqs.push(get("https://api.openalex.org/works?filter=doi:" + add.map(function (d) { return encodeURIComponent(d).replace(/%2F/gi, "/"); }).join("|") + "&per-page=100" + OA_SELECT).catch(function () { return { results: [] }; }));
+    return Promise.all(reqs).then(function (res) {
+      var seen = {}, out = [];
+      res.forEach(function (data) {
+        (data.results || []).forEach(function (w) {
+          var p = oaToPub(w); if (!p) return;
+          var k1 = p.doi, k2 = p.t.toLowerCase().replace(/[^a-z0-9]/g, "");
+          if ((k1 && seen[k1]) || seen[k2]) return;
+          if (k1) seen[k1] = true; seen[k2] = true;
+          out.push(p);
+        });
+      });
+      out.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      return out;
+    });
+  }
+
   function renderPubs() {
     ["latest", "cited", "bts"].forEach(function (k) {
       var ol = document.getElementById("pubs-" + k);
@@ -150,41 +205,12 @@
   if (document.getElementById("pubs-latest")) {
     renderPubs();
     document.addEventListener("langchange", renderPubs);
-    var url = "https://api.openalex.org/works?filter=author.orcid:" + CONFIG.orcid + ",type:article|review,language:en" +
-      "&per-page=200&select=doi,title,publication_year,publication_date,cited_by_count,open_access,authorships,locations,primary_location";
-    fetch(url)
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (data) {
-        var seen = {}, key = [], other = [];
-        (data.results || []).forEach(function (w) {
-          if (!w.doi || !w.title) return;
-          var doi = w.doi.replace("https://doi.org/", "").toLowerCase();
-          if (CONFIG.excludeDois.map(function (x) { return x.toLowerCase(); }).indexOf(doi) >= 0) return;
-          var norm = w.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-          if (seen[norm]) return;
-          seen[norm] = true;
-          var au = w.authorships || [];
-          var idx = -1;
-          for (var i = 0; i < au.length; i++) {
-            var o = au[i].author && au[i].author.orcid;
-            if (o && o.indexOf(CONFIG.orcid) >= 0) { idx = i; break; }
-          }
-          if (idx < 0) return;
-          var hal = null;
-          (w.locations || []).forEach(function (l) {
-            var u = l.landing_page_url || "";
-            if (!hal && /hal\.science|archives-ouvertes\.fr/.test(u)) hal = u.replace(/\/document$/, "");
-          });
-          var src = w.primary_location && w.primary_location.source && w.primary_location.source.display_name;
-          var p = {
-            y: w.publication_year, date: w.publication_date || String(w.publication_year), t: w.title.replace(/\.$/, "") + ".",
-            j: src || "", doi: doi, c: w.cited_by_count || 0, oa: !!(w.open_access && w.open_access.is_oa), hal: hal
-          };
-          if (idx === 0 || idx === 1 || idx === au.length - 1) key.push(p); else other.push(p);
-        });
+    loadPubs()
+      .then(function (list) {
+        var en = list.filter(function (p) { return p.lang === "en"; });
+        var key = en.filter(function (p) { return p.cat === "key"; }), other = en.filter(function (p) { return p.cat === "bts"; });
         var n = CONFIG.pubsPerColumn;
         if (key.length < 2 * n) return; // données incomplètes : on garde la liste de secours
-        key.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
         var latest = key.slice(0, n);
         var cited = key.slice(n).sort(function (a, b) { return b.c - a.c; }).slice(0, n);
         var bts = other.sort(function (a, b) { return b.c - a.c; }).slice(0, n);
@@ -223,28 +249,8 @@
     document.getElementById("pf-en").addEventListener("change", function () { st.en = this.checked; renderAll(); });
     document.getElementById("pf-q").addEventListener("input", function () { st.q = this.value; renderAll(); });
     document.addEventListener("langchange", function () { if (ALL.length) renderAll(); });
-    fetch("https://api.openalex.org/works?filter=author.orcid:" + CONFIG.orcid + ",type:article|review" +
-      "&per-page=200&sort=publication_date:desc&select=doi,title,language,publication_year,publication_date,cited_by_count,open_access,authorships,locations,primary_location")
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (data) {
-        var seen = {};
-        (data.results || []).forEach(function (w) {
-          if (!w.doi || !w.title) return;
-          var doi = w.doi.replace("https://doi.org/", "").toLowerCase();
-          var norm = w.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-          if (seen[norm]) return; seen[norm] = true;
-          var au = w.authorships || [], idx = -1;
-          for (var i = 0; i < au.length; i++) { var o = au[i].author && au[i].author.orcid; if (o && o.indexOf(CONFIG.orcid) >= 0) { idx = i; break; } }
-          if (idx < 0) return;
-          var hal = null;
-          (w.locations || []).forEach(function (l) { var u = l.landing_page_url || ""; if (!hal && /hal\.science|archives-ouvertes\.fr/.test(u)) hal = u.replace(/\/document$/, ""); });
-          var src = w.primary_location && w.primary_location.source && w.primary_location.source.display_name;
-          ALL.push({ y: w.publication_year, t: w.title.replace(/\.$/, "") + ".", j: src || "", doi: doi, c: w.cited_by_count || 0,
-            oa: !!(w.open_access && w.open_access.is_oa), hal: hal, lang: w.language,
-            cat: (idx === 0 || idx === 1 || idx === au.length - 1) ? "key" : "bts" });
-        });
-        renderAll();
-      })
+    loadPubs()
+      .then(function (list) { ALL = list; renderAll(); })
       .catch(function () { countEl.innerHTML = t("The list could not be loaded. ", "La liste n’a pas pu être chargée. ") + '<a href="https://cv.hal.science/dcvaidis">HAL ↗</a>'; });
   }
 

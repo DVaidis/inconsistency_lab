@@ -1,4 +1,4 @@
 https://docs.google.com/document/d/1sPGCCb5OGzX2ek5orf5keXHSGeXJQq-KlQacy-LnVg4/edit
-# Remplace la première ligne par le lien du Google Doc qui alimente le site
-# (ex. https://docs.google.com/document/d/xxxxxxxx/edit).
-# Tant qu'aucun lien n'est indiqué, le site utilise generateur/contenu-secours.docx.
+# Lien du Google Doc qui alimente le site (première ligne).
+# Le Doc doit être partagé : « Tous les utilisateurs disposant du lien » › Lecteur.
+# Sans lien valide, le site utilise generateur/contenu-secours.docx.

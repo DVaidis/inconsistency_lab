@@ -499,16 +499,14 @@ class Photos:
             elif kind == "url":
                 p = self._download(slug, rest[0], who)
                 if p: return p
+        existing = next((slug + e for e in (".jpg", ".jpeg", ".png", ".webp") if os.path.exists(os.path.join(self.dir, slug + e))), None)
         url = cell.link
         if url:
-            p = self._download(slug, url, who)
+            p = self._download(slug, url, who, quiet=bool(existing))
             if p: return p
-        for ext in (".jpg", ".jpeg", ".png", ".webp"):
-            if os.path.exists(os.path.join(self.dir, slug + ext)):
-                return f"assets/img/team/{slug}{ext}"
-        return None
+        return f"assets/img/team/{existing}" if existing else None
 
-    def _download(self, slug, url, who):
+    def _download(self, slug, url, who, quiet=False):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (site Inconsistency Lab)"})
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -516,8 +514,26 @@ class Photos:
                 ext = os.path.splitext(urlparse(url).path)[1].lower() or ".jpg"
             return self._save(slug, data, ext if len(ext) <= 5 else ".jpg")
         except Exception as e:
-            warn(f"Photo de {who} : le lien ne répond pas ({e.__class__.__name__}). Insère plutôt l'image dans le Doc.")
+            if not quiet:
+                warn(f"Photo de {who} : le lien ne répond pas ({e.__class__.__name__}). Insère plutôt l'image dans le Doc.")
             return None
+
+def fetch_listed_photos(repo):
+    """generateur/photos-liens.txt : télécharge une fois les photos listées et les garde dans assets/img/team."""
+    path = os.path.join(HERE, "photos-liens.txt")
+    if not os.path.exists(path):
+        return
+    keeper = Photos(repo)  # enregistre dans <dépôt>/assets/img/team
+    for line in open(path, encoding="utf-8"):
+        line = line.split("#", 1)[0].strip() if line.lstrip().startswith("#") else line.strip()
+        parts = line.split()
+        if len(parts) < 2 or not parts[1].startswith("http"):
+            continue
+        slug, url = slugify(parts[0]), parts[1]
+        if any(os.path.exists(os.path.join(keeper.dir, slug + e)) for e in (".jpg", ".jpeg", ".png", ".webp")):
+            continue
+        if keeper._download(slug, url, slug):
+            print(f"Photo récupérée : {slug}")
 
 def photo_html(src, ini, pi=False):
     cls = "photo pi" if pi else "photo"
@@ -549,6 +565,7 @@ def build(root, out):
         "web3formsKey": setting("Clé Web3Forms", "502b2f2e-a6a6-41f5-8dfe-ddb9fb9c55ec"),
         "contactEmail": email,
         "excludeDois": [x.strip().lower().replace("https://doi.org/", "") for x in setting("DOI à exclure").split("\n") if x.strip()],
+        "addDois": [x.strip().lower().replace("https://doi.org/", "") for x in re.split(r"[\n,;\s]+", setting("DOI à ajouter")) if x.strip()],
     }
     site_title = setting("Titre de l’onglet", "Inconsistency Lab — David C. Vaidis")
     site_desc = setting("Description (moteurs de recherche)", "Inconsistency Lab: how people build their worldview and handle information that contradicts their expectations. Social psychology, meta-science and Big Team Science, Toulouse.")
@@ -1145,6 +1162,7 @@ def main():
             warn("Aucun lien de Google Doc dans generateur/google-doc.txt : le site est construit avec le contenu de secours.")
             data, source = open(fb, "rb").read(), fb
 
+    fetch_listed_photos(os.path.abspath(a.repo))
     out = os.path.abspath(a.out)
     if os.path.exists(out):
         shutil.rmtree(out)
