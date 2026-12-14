@@ -278,6 +278,15 @@
     });
   }
 
+  /* Liens vers d'autres sites : nouvel onglet (y compris les liens ajoutés après chargement) */
+  function markExternal(a) {
+    if (!a || !a.href || !/^https?:/i.test(a.href) || a.host === location.host) return;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("a[href]"), markExternal);
+  document.addEventListener("click", function (ev) { markExternal(ev.target.closest && ev.target.closest("a[href]")); }, true);
+
   var y = document.getElementById("year");
   if (y) y.textContent = String(thisYear);
 })();
