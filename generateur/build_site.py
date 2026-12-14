@@ -338,7 +338,8 @@ def child(node, *starts):
 SECTIONS = [("reglages", "reglage"), ("accueil", "accueil"), ("approche", "approche"), ("recherche", "recherche"),
             ("projets", "projet"), ("mms", "atelier"), ("actualites", "actualite"), ("enseignement", "enseignement"),
             ("equipe", "equipe"), ("rejoindre", "rejoindre"), ("logiciels", "logiciel"), ("videos", "video"),
-            ("publications", "publication"), ("contact", "contact"), ("reseau", "reseau"), ("pi", "page")]
+            ("publications", "publication"), ("contact", "contact"), ("reseau", "reseau"), ("pi", "page"),
+            ("vie", "vie du labo"), ("vie", "fun")]
 IGNORED = ("mode d'emploi", "mode d emploi", "identite visuelle", "a completer")
 
 def sections(root):
@@ -406,8 +407,10 @@ def head(title, desc):
 '''
 
 NAV = [("approach", "Approach", "Approche"), ("research", "Research", "Recherche"), ("projects", "Projects", "Projets"),
-       ("mms", "M&amp;Ms", "M&amp;Ms"), ("team", "Team", "Équipe"), ("publications", "Publications", "Publications"),
+       ("mms", "M&amp;Ms", "M&amp;Ms"), ("team", "Team", "Équipe"), ("lablife", "Lab life", "Vie du labo"), ("publications", "Publications", "Publications"),
        ("software", "Software", "Logiciels"), ("teaching", "Teaching", "Enseignement"), ("contact", "Contact", "Contact")]
+
+EGG_SVG = '<svg viewBox="0 0 36 24" width="30" height="20" aria-hidden="true"><rect x="0" y="0" width="11" height="11"/><rect x="12" y="0" width="11" height="11"/><rect x="24" y="0" width="11" height="11"/><rect x="12" y="12" width="11" height="11"/></svg>'
 
 def header(home, pi_slug, have):
     base = "" if home else "index.html"
@@ -416,6 +419,7 @@ def header(home, pi_slug, have):
     return f'''<header class="site-header">
 <div class="wrap hdr-row1">
 <a class="brand" href="{base or "#top"}" aria-label="Inconsistency Lab"><img src="assets/img/logo-inconsistency-lab.svg" alt=""><span>Inconsistency Lab</span></a>
+<div class="egg-zone"><button class="egg" type="button" aria-label="Tetris" title="?">{EGG_SVG}</button></div>
 {sig}
 </div>
 <div class="wrap hdr-row2">
@@ -469,13 +473,13 @@ class Photos:
         self.dir = os.path.join(out, "assets", "img", "team")
         os.makedirs(self.dir, exist_ok=True)
 
-    def _save(self, slug, data, ext):
+    def _save(self, slug, data, ext, size=(720, 900)):
         ext = {".jpeg": ".jpg", ".jpe": ".jpg"}.get(ext, ext) or ".jpg"
         try:
             from PIL import Image
             im = Image.open(io.BytesIO(data))
             im = im.convert("RGB")
-            im.thumbnail((720, 900))
+            im.thumbnail(size)
             buf = io.BytesIO()
             im.save(buf, "JPEG", quality=84, optimize=True)
             data, ext = buf.getvalue(), ".jpg"
@@ -488,7 +492,7 @@ class Photos:
                 os.remove(os.path.join(self.dir, old))
         with open(os.path.join(self.dir, name), "wb") as f:
             f.write(data)
-        return f"assets/img/team/{name}"
+        return os.path.relpath(os.path.join(self.dir, name), self.out).replace(os.sep, "/")
 
     def get(self, slug, cell, who):
         """Photo insérée dans le Doc > lien dans le Doc > fichier déjà dans assets/img/team > rien."""
@@ -809,6 +813,52 @@ def build(root, out):
     team += "\n</section>"
     sections_html.append(team)
     f.unused(); have.add("team")
+
+    # ---------- vie du labo (photos « fun time »)
+    pics = []
+    vdir = os.path.join(out, "assets", "img", "vie")
+    os.makedirs(vdir, exist_ok=True)
+    vf = None
+    if "vie" in S:
+        vf = Fields(S["vie"], "Vie du labo")
+        vf.cells("Titre"); vf.cells("Texte")
+        saver = Photos(out); saver.dir = vdir
+        for i, r in enumerate(list_rows(S["vie"]), 1):
+            cellp = col(r, "Photo")
+            src = None
+            for kind, *rest in cellp.images:
+                if kind == "data":
+                    src = saver._save(f"vie-{i:02d}", rest[0], rest[1], size=(1400, 1400))
+                elif kind == "url":
+                    src = saver._download(f"vie-{i:02d}", rest[0], f"photo {i} (Vie du labo)")
+                if src: break
+            if not src and cellp.link:
+                src = saver._download(f"vie-{i:02d}", cellp.link, f"photo {i} (Vie du labo)")
+            if src:
+                src = src.replace("assets/img/team/", "assets/img/vie/")
+                en = col(r, "English").html
+                pics.append((src, en, col(r, "Français").html or en))
+    # photos déposées directement dans assets/img/vie-du-labo/ (sans légende)
+    extra_dir = os.path.join(out, "assets", "img", "vie-du-labo")
+    if os.path.isdir(extra_dir):
+        for fn in sorted(os.listdir(extra_dir)):
+            if fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                pics.append((f"assets/img/vie-du-labo/{fn}", "", ""))
+    if pics:
+        figs = ""
+        for src, en, fr in pics:
+            cap = f"<figcaption>{bi(en, fr)}</figcaption>" if en else ""
+            figs += f'<figure><a href="{esc(src)}" class="lb"><img src="{esc(src)}" alt="" loading="lazy"></a>{cap}</figure>\n'
+        ttl = vf.bi("Titre") if vf else ("", "")
+        txt = vf.bi("Texte") if vf else ("", "")
+        sections_html.append(f'''<section id="lablife" class="wrap section tight">
+<div class="sec-head"><p class="label">{bi("Lab life", "Vie du labo")}</p><h2 class="h2">{bib(ttl) if ttl[0] else bi("Not only work", "Pas que du travail")}</h2></div>
+{f'<p class="txt" style="max-width: 720px">{bib(txt)}</p>' if txt[0] else ""}
+<div class="gallery">
+{figs}</div>
+</section>''')
+        have.add("lablife")
+    if vf: vf.unused()
 
     # ---------- rejoindre
     if "rejoindre" in S:

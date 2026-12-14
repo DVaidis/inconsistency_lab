@@ -278,6 +278,39 @@
     });
   }
 
+  /* Easter egg : Tetris dans un panneau à droite */
+  function closeTetris() {
+    var d = document.querySelector(".tetris-drawer"), v = document.querySelector(".tetris-veil");
+    if (d) d.remove();  // retirer l'iframe coupe aussi la musique
+    if (v) v.remove();
+  }
+  function openTetris() {
+    if (document.querySelector(".tetris-drawer")) return;
+    var v = document.createElement("div"); v.className = "tetris-veil"; v.addEventListener("click", closeTetris);
+    var d = document.createElement("aside"); d.className = "tetris-drawer"; d.setAttribute("aria-label", "Tetris");
+    var b = document.createElement("button"); b.className = "close"; b.type = "button"; b.textContent = "✕";
+    b.setAttribute("aria-label", t("Close", "Fermer")); b.addEventListener("click", closeTetris);
+    var f = document.createElement("iframe"); f.src = "assets/tetris.html"; f.title = "Tetris";
+    d.appendChild(b); d.appendChild(f);
+    document.body.appendChild(v); document.body.appendChild(d);
+    f.addEventListener("load", function () { try { f.contentWindow.focus(); } catch (e) {} });
+  }
+  var egg = document.querySelector(".egg");
+  if (egg) egg.addEventListener("click", openTetris);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeTetris(); });
+  window.addEventListener("message", function (e) { if (e.data === "il-tetris-close") closeTetris(); });
+
+  /* Vie du labo : agrandir une photo */
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a.lb");
+    if (!a) return;
+    e.preventDefault();
+    var box = document.createElement("div"); box.className = "lightbox";
+    var im = document.createElement("img"); im.src = a.getAttribute("href"); im.alt = "";
+    box.appendChild(im); box.addEventListener("click", function () { box.remove(); });
+    document.body.appendChild(box);
+  });
+
   /* Liens vers d'autres sites : nouvel onglet (y compris les liens ajoutés après chargement) */
   function markExternal(a) {
     if (!a || !a.href || !/^https?:/i.test(a.href) || a.host === location.host) return;

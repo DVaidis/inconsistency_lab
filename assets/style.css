@@ -223,3 +223,35 @@ details.m2 ul { margin: 12px 0 0; padding: 0; list-style: none; display: flex; f
 .network .names a { color: #C9C9C2; }
 .network .names a:hover { color: var(--paper); }
 .network .collabs { margin: 0; font-size: 14px; color: #C9C9C2; }
+
+/* En-tête fixe */
+.site-header { position: sticky; top: 0; z-index: 60; }
+html { scroll-padding-top: 128px; }
+@media (max-width: 760px) {
+  html { scroll-padding-top: 112px; }
+  .hdr-row1 { padding-top: 10px; }
+  .nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 18px; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; }
+}
+
+/* Easter egg : zone entre le logo et la signature */
+.egg-zone { flex: 1 1 40px; align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 36px; }
+.egg { border: 0; background: none; padding: 6px 10px; cursor: pointer; opacity: 0; transform: scale(.7); transition: opacity .25s, transform .25s; line-height: 0; }
+.egg svg rect { fill: var(--acc); }
+.egg-zone:hover .egg, .egg:focus-visible { opacity: 1; transform: scale(1); }
+@media (hover: none) { .egg { opacity: .18; transform: scale(.8); } }
+.tetris-veil { position: fixed; inset: 0; z-index: 90; background: rgba(20, 20, 26, .35); }
+.tetris-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 91; width: min(420px, 100vw); background: var(--ink);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, .35); display: flex; flex-direction: column; animation: il-slide .28s ease-out; }
+.tetris-drawer iframe { flex: 1; border: 0; width: 100%; }
+.tetris-drawer .close { position: absolute; top: 8px; right: 10px; z-index: 2; border: 1px solid #F4F4EF; background: transparent; color: #F4F4EF; font: 500 13px var(--mono); padding: 4px 10px; cursor: pointer; }
+@keyframes il-slide { from { transform: translateX(100%); } to { transform: none; } }
+
+/* Vie du labo */
+.gallery { margin-top: 32px; columns: 3 260px; column-gap: 16px; }
+.gallery figure { margin: 0 0 16px; break-inside: avoid; }
+.gallery img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.gallery figcaption { margin-top: 6px; font-size: 13px; color: var(--soft); }
+.lightbox { position: fixed; inset: 0; z-index: 95; background: rgba(20, 20, 26, .9); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+.lightbox img { max-width: 100%; max-height: 100%; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }

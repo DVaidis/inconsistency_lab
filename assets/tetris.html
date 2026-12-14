@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetris — Inconsistency Lab</title>
+<style>
+  :root { --ink:#14141A; --paper:#F4F4EF; --acc:#E4572E; --acc-dark:#FF8A5C; --muted:#A3A39C; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--ink); color:var(--paper); font-family:"IBM Plex Mono", ui-monospace, monospace;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:12px; }
+  h2 { margin:0; font-size:15px; letter-spacing:.12em; color:var(--acc-dark); font-weight:500; }
+  .board { position:relative; }
+  canvas { display:block; border:3px solid #2E2E36; background:#000; height:min(480px, 62vh); width:auto; aspect-ratio:1/2; image-rendering:pixelated; }
+  #msg { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center;
+         background:rgba(20,20,26,.78); color:var(--acc-dark); font-weight:700; font-size:22px; letter-spacing:.08em; }
+  .bar { display:flex; gap:10px; align-items:center; font-size:13px; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--paper); background:transparent; color:var(--paper); padding:7px 14px; }
+  button.go { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:active { transform:scale(.96); }
+  .hint { font-size:11px; color:var(--muted); text-align:center; line-height:1.5; }
+  .pad { display:none; gap:8px; }
+  .pad button { min-width:46px; padding:10px 0; font-size:16px; }
+  @media (hover:none) { .pad { display:flex; } }
+</style>
+</head>
+<body>
+<h2>p ∧ ¬p · TETRIS</h2>
+<div class="board">
+  <canvas id="c" width="240" height="480"></canvas>
+  <div id="msg">GAME OVER</div>
+</div>
+<div class="bar">
+  <button class="go" id="start">START</button>
+  <button id="mute" title="Musique (M)">♪ on</button>
+  <span>Score <b id="score">0</b></span>
+</div>
+<div class="pad" aria-label="Contrôles">
+  <button data-k="ArrowLeft">←</button><button data-k="ArrowUp">↻</button><button data-k="ArrowRight">→</button><button data-k="ArrowDown">↓</button><button data-k=" ">⤓</button>
+</div>
+<div class="hint">← → déplacer · ↑ tourner · ↓ descendre · Espace : chute · M : musique<br>Musique : Korobeiniki (air traditionnel russe)</div>
+
+<script>
+// ---------------- Jeu ----------------
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const msgEl = document.getElementById('msg');
+const COLS = 10, ROWS = 20, BS = 24;
+const SHAPES = [
+  [[1,1,1,1]], [[1,1],[1,1]], [[1,1,1],[0,1,0]], [[1,1,1],[1,0,0]],
+  [[1,1,1],[0,0,1]], [[0,1,1],[1,1,0]], [[1,1,0],[0,1,1]]
+];
+const COLORS = ['#22D3EE','#F4D35E','#C084FC','#E4572E','#4F7CFF','#4ADE80','#F43F5E'];
+let board = [];
+let player = { x:0, y:0, matrix:[], color:0, score:0 };
+let running = false, last = 0, dc = 0, di = 800;
+
+function emptyBoard() { board = []; for (let y=0; y<ROWS; y++) board.push(new Array(COLS).fill(0)); }
+emptyBoard();
+
+function collide(p) {
+  for (let y=0; y<p.matrix.length; y++) for (let x=0; x<p.matrix[y].length; x++) {
+    if (!p.matrix[y][x]) continue;
+    const bx = p.x + x, by = p.y + y;
+    if (by >= ROWS || bx < 0 || bx >= COLS) return true;
+    if (by >= 0 && board[by][bx]) return true;
+  }
+  return false;
+}
+function merge() {
+  player.matrix.forEach((row, y) => row.forEach((v, x) => {
+    const by = player.y + y, bx = player.x + x;
+    if (v && by >= 0 && by < ROWS && bx >= 0 && bx < COLS) board[by][bx] = player.color + 1;
+  }));
+  playLockSound();
+}
+function sweep() {
+  let rows = 0;
+  for (let y=ROWS-1; y>=0; y--) {
+    if (board[y].every(v => v)) { board.splice(y, 1); board.unshift(new Array(COLS).fill(0)); y++; rows++; }
+  }
+  if (rows) { player.score += [0,100,300,500,800][rows]; scoreEl.textContent = player.score; di = Math.max(140, 800 - Math.floor(player.score/1000)*60); }
+}
+function rotate(m) { return m[0].map((_, x) => m.map(r => r[x]).reverse()); }
+function spawn() {
+  const t = Math.floor(Math.random() * SHAPES.length);
+  player.matrix = SHAPES[t].map(r => r.slice());
+  player.color = t;
+  player.x = Math.floor(COLS/2 - player.matrix[0].length/2);
+  player.y = 0;
+  if (collide(player)) gameOver();
+}
+function startGame() {
+  emptyBoard();
+  player.score = 0; scoreEl.textContent = '0'; di = 800;
+  msgEl.style.display = 'none';
+  running = true; last = performance.now(); dc = 0;
+  spawn(); startMusic();
+  requestAnimationFrame(loop);
+  canvas.focus();
+}
+function gameOver() { running = false; msgEl.style.display = 'flex'; stopMusic(); playGameOverSound(); }
+function cell(x, y, color) { ctx.fillStyle = color; ctx.fillRect(x*BS, y*BS, BS, BS); ctx.strokeStyle = '#111'; ctx.strokeRect(x*BS+.5, y*BS+.5, BS-1, BS-1); }
+function draw() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#0d0d12'; ctx.lineWidth = 1;
+  for (let x=0; x<=COLS; x++) { ctx.beginPath(); ctx.moveTo(x*BS, 0); ctx.lineTo(x*BS, canvas.height); ctx.stroke(); }
+  for (let y=0; y<=ROWS; y++) { ctx.beginPath(); ctx.moveTo(0, y*BS); ctx.lineTo(canvas.width, y*BS); ctx.stroke(); }
+  for (let y=0; y<ROWS; y++) for (let x=0; x<COLS; x++) if (board[y][x]) cell(x, y, COLORS[board[y][x]-1]);
+  if (!player.matrix.length) return;
+  let gy = player.y;
+  while (!collide({ x:player.x, y:gy+1, matrix:player.matrix })) gy++;
+  ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.strokeStyle = 'rgba(255,255,255,.3)';
+  player.matrix.forEach((row, y) => row.forEach((v, x) => { if (v) { ctx.fillRect((player.x+x)*BS, (gy+y)*BS, BS, BS); ctx.strokeRect((player.x+x)*BS, (gy+y)*BS, BS, BS); } }));
+  player.matrix.forEach((row, y) => row.forEach((v, x) => { if (v) cell(player.x+x, player.y+y, COLORS[player.color]); }));
+}
+function lockAndNext() { merge(); sweep(); spawn(); }
+function loop(t) {
+  if (!running) return;
+  dc += t - last; last = t;
+  if (dc > di) { player.y++; if (collide(player)) { player.y--; lockAndNext(); } dc = 0; }
+  draw();
+  requestAnimationFrame(loop);
+}
+function key(k) {
+  if (k === 'm' || k === 'M') { toggleMute(); return; }
+  if (!running) return;
+  if (k === 'ArrowLeft') { player.x--; if (collide(player)) player.x++; }
+  else if (k === 'ArrowRight') { player.x++; if (collide(player)) player.x--; }
+  else if (k === 'ArrowDown') { player.y++; if (collide(player)) player.y--; }
+  else if (k === 'ArrowUp') {
+    const old = player.matrix; player.matrix = rotate(old);
+    if (collide(player)) { player.x--; if (collide(player)) { player.x += 2; if (collide(player)) { player.x--; player.matrix = old; } } }
+  } else if (k === ' ') { while (!collide({ x:player.x, y:player.y+1, matrix:player.matrix })) player.y++; lockAndNext(); }
+}
+document.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
+  if (e.key === 'Escape') { try { parent.postMessage('il-tetris-close', '*'); } catch (_) {} return; }
+  key(e.key);
+});
+document.querySelectorAll('.pad button').forEach(b => b.addEventListener('click', () => key(b.dataset.k)));
+document.getElementById('start').addEventListener('click', startGame);
+draw();
+
+// ---------------- Son (Web Audio) ----------------
+let ac = null, musicGain = null, muted = false;
+function initAudio() {
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+}
+function tone(freq, durSec, type, vol, when, dest) {
+  if (!ac || !freq) return;
+  const t = when ?? ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.setValueAtTime(vol * .85, t + durSec * .8);
+  g.gain.exponentialRampToValueAtTime(.0001, t + durSec * .98);
+  o.connect(g); g.connect(dest || ac.destination);
+  o.start(t); o.stop(t + durSec);
+}
+
+// Korobeiniki (Type A) — A-A-B-A, 3 voix + percussions. Unité : la croche.
+const N = { R:0,
+  B1:61.74, C2:65.41, D2:73.42, E2:82.41, Gs2:103.83, A2:110, B2:123.47, C3:130.81, D3:146.83, E3:164.81,
+  Gs3:207.65, A3:220, B3:246.94, C4:261.63, D4:293.66, E4:329.63, F4:349.23, Gs4:415.30,
+  A4:440, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99, A5:880 };
+const melA = [[N.E5,2],[N.B4,1],[N.C5,1],[N.D5,2],[N.C5,1],[N.B4,1],[N.A4,2],[N.A4,1],[N.C5,1],[N.E5,2],[N.D5,1],[N.C5,1],
+  [N.B4,3],[N.C5,1],[N.D5,2],[N.E5,2],[N.C5,2],[N.A4,2],[N.A4,4],
+  [N.R,1],[N.D5,2],[N.F5,1],[N.A5,2],[N.G5,1],[N.F5,1],[N.E5,3],[N.C5,1],[N.E5,2],[N.D5,1],[N.C5,1],
+  [N.B4,2],[N.B4,1],[N.C5,1],[N.D5,2],[N.E5,2],[N.C5,2],[N.A4,2],[N.A4,4]];
+const harmA = [[N.B4,2],[N.Gs4,1],[N.A4,1],[N.B4,2],[N.A4,1],[N.Gs4,1],[N.E4,2],[N.E4,1],[N.A4,1],[N.C5,2],[N.B4,1],[N.A4,1],
+  [N.Gs4,3],[N.A4,1],[N.B4,2],[N.C5,2],[N.A4,2],[N.E4,2],[N.E4,4],
+  [N.R,1],[N.F4,2],[N.A4,1],[N.D5,2],[N.C5,1],[N.B4,1],[N.C5,3],[N.A4,1],[N.C5,2],[N.B4,1],[N.A4,1],
+  [N.Gs4,2],[N.Gs4,1],[N.A4,1],[N.B4,2],[N.C5,2],[N.A4,2],[N.E4,2],[N.E4,4]];
+const bassA = [].concat(
+  ...[N.E2,N.A2].map(r => Array(4).fill(0).flatMap(() => [[r,1],[r*2,1]])),
+  [[N.Gs2,1],[N.E3,1],[N.Gs2,1],[N.E3,1],[N.E2,1],[N.E3,1],[N.E2,1],[N.E3,1]],
+  [[N.A2,1],[N.A3,1],[N.A2,1],[N.A3,1],[N.A2,1],[N.B2,1],[N.C3,1],[N.D3,1]],
+  ...[N.D2,N.C2].map(r => Array(4).fill(0).flatMap(() => [[r,1],[r*2,1]])),
+  [[N.B1,1],[N.E3,1],[N.B1,1],[N.E3,1],[N.E2,1],[N.E3,1],[N.E2,1],[N.E3,1]],
+  [[N.A2,1],[N.E3,1],[N.A2,1],[N.E3,1],[N.A2,4]]);
+const melB = [[N.E4,4],[N.C4,4],[N.D4,4],[N.B3,4],[N.C4,4],[N.A3,4],[N.Gs3,4],[N.B3,4],[N.E4,4],[N.C4,4],[N.D4,4],[N.B3,4],[N.C4,2],[N.E4,2],[N.A4,4],[N.Gs4,8]];
+const harmB = [[N.C4,4],[N.A3,4],[N.B3,4],[N.Gs3,4],[N.A3,4],[N.E3,4],[N.E3,4],[N.Gs3,4],[N.C4,4],[N.A3,4],[N.B3,4],[N.Gs3,4],[N.A3,2],[N.C4,2],[N.E4,4],[N.E4,8]];
+const alt = (a, b) => Array(4).fill(0).flatMap(() => [[a,1],[b,1]]);
+const bassB = [].concat(alt(N.A2,N.E3), alt(N.Gs2,N.E3), alt(N.A2,N.E3),
+  [[N.E2,1],[N.E3,1],[N.E2,1],[N.E3,1],[N.E2,1],[N.Gs2,1],[N.B2,1],[N.D3,1]],
+  alt(N.A2,N.E3), alt(N.Gs2,N.E3),
+  [[N.A2,1],[N.E3,1],[N.A2,1],[N.E3,1],[N.A2,1],[N.C3,1],[N.E3,1],[N.A3,1]],
+  [[N.E2,1],[N.E3,1],[N.E2,1],[N.E3,1],[N.E2,4]]);
+function expand(seq) { const out = []; for (const [f, d] of seq) { out.push({ f, d, on:true }); for (let i=1; i<d; i++) out.push({ on:false }); } return out; }
+const MEL = expand([...melA, ...melA, ...melB, ...melA]);
+const HAR = expand([...harmA, ...harmA, ...harmB, ...harmA]);
+const BAS = expand([...bassA, ...bassA, ...bassB, ...bassA]);
+
+let noiseBuf = null;
+function noise() {
+  if (noiseBuf) return noiseBuf;
+  const len = ac.sampleRate * .2, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+  for (let i=0; i<len; i++) d[i] = Math.random()*2 - 1;
+  return (noiseBuf = b);
+}
+function drum(t, snare) {
+  const s = ac.createBufferSource(); s.buffer = noise();
+  const f = ac.createBiquadFilter(); f.type = snare ? 'highpass' : 'lowpass'; f.frequency.setValueAtTime(snare ? 1200 : 300, t);
+  const g = ac.createGain(), d = snare ? .09 : .04;
+  g.gain.setValueAtTime(snare ? .035 : .025, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  s.connect(f); f.connect(g); g.connect(musicGain); s.start(t); s.stop(t + d);
+}
+let musicOn = false, musicTimer = null, step = 0, nextTime = 0;
+const BPM = 144, EIGHTH = 60 / BPM / 2;
+function scheduleStep(i, t) {
+  const p = i % MEL.length, m = MEL[p], h = HAR[p], b = BAS[p];
+  if (m.on) tone(m.f, m.d * EIGHTH, 'square', .065, t, musicGain);
+  if (h.on) tone(h.f, h.d * EIGHTH, 'square', .038, t, musicGain);
+  if (b.on) tone(b.f, b.d * EIGHTH, 'triangle', .09, t, musicGain);
+  if (p % 2 === 0) { const beat = (p / 2) % 4; drum(t, beat === 1 || beat === 3); }
+}
+function scheduler() {
+  while (nextTime < ac.currentTime + .15) { scheduleStep(step, nextTime); nextTime += EIGHTH; step++; }
+  if (musicOn) musicTimer = setTimeout(scheduler, 25);
+}
+function startMusic() {
+  try {
+    initAudio();
+    stopMusic();
+    musicGain = ac.createGain(); musicGain.gain.value = muted ? 0 : 1; musicGain.connect(ac.destination);
+    musicOn = true; step = 0; nextTime = ac.currentTime + .05;
+    scheduler();
+  } catch (e) {}
+}
+function stopMusic() {
+  musicOn = false; clearTimeout(musicTimer);
+  if (musicGain) { try { musicGain.disconnect(); } catch (e) {} musicGain = null; }  // coupe aussi les notes déjà programmées
+}
+function toggleMute() {
+  muted = !muted;
+  document.getElementById('mute').textContent = muted ? '♪ off' : '♪ on';
+  if (musicGain) musicGain.gain.value = muted ? 0 : 1;
+}
+document.getElementById('mute').addEventListener('click', toggleMute);
+function playLockSound() { try { initAudio(); tone(987.77, .05, 'square', .06); setTimeout(() => tone(1318.51, .05, 'square', .06), 40); } catch (e) {} }
+function playGameOverSound() {
+  try { initAudio(); [659,587,523,494,440,392,349,330].forEach((f, i) => tone(f, .18, 'square', .07, ac.currentTime + i * .2)); } catch (e) {}
+}
+</script>
+</body>
+</html>
