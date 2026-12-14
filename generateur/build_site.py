@@ -339,7 +339,7 @@ SECTIONS = [("reglages", "reglage"), ("accueil", "accueil"), ("approche", "appro
             ("projets", "projet"), ("mms", "atelier"), ("actualites", "actualite"), ("enseignement", "enseignement"),
             ("equipe", "equipe"), ("rejoindre", "rejoindre"), ("logiciels", "logiciel"), ("videos", "video"),
             ("publications", "publication"), ("contact", "contact"), ("reseau", "reseau"), ("pi", "page"),
-            ("vie", "vie du labo"), ("vie", "fun")]
+            ("vie", "vie"), ("vie", "fun"), ("vie", "lab life")]
 IGNORED = ("mode d'emploi", "mode d emploi", "identite visuelle", "a completer")
 
 def sections(root):
@@ -408,7 +408,7 @@ def head(title, desc):
 
 NAV = [("approach", "Approach", "Approche"), ("research", "Research", "Recherche"), ("projects", "Projects", "Projets"),
        ("mms", "M&amp;Ms", "M&amp;Ms"), ("team", "Team", "Équipe"), ("lablife", "Lab life", "Vie du labo"), ("publications", "Publications", "Publications"),
-       ("software", "Software", "Logiciels"), ("teaching", "Teaching", "Enseignement"), ("contact", "Contact", "Contact")]
+       ("software", "Software", "Logiciels"), ("videos", "Videos", "Vidéos"), ("teaching", "Teaching", "Enseignement"), ("contact", "Contact", "Contact")]
 
 EGG_SVG = '<svg viewBox="0 0 36 24" width="30" height="20" aria-hidden="true"><rect x="0" y="0" width="11" height="11"/><rect x="12" y="0" width="11" height="11"/><rect x="24" y="0" width="11" height="11"/><rect x="12" y="12" width="11" height="11"/></svg>'
 
@@ -834,10 +834,12 @@ def build(root, out):
                 if src: break
             if not src and cellp.link:
                 src = saver._download(f"vie-{i:02d}", cellp.link, f"photo {i} (Vie du labo)")
+            en = col(r, "English").html
+            fr = col(r, "Français").html or en
             if src:
-                src = src.replace("assets/img/team/", "assets/img/vie/")
-                en = col(r, "English").html
-                pics.append((src, en, col(r, "Français").html or en))
+                pics.append((src, en, fr))
+            elif en:  # légende sans photo : vignette provisoire
+                pics.append((None, en, fr))
     # photos déposées directement dans assets/img/vie-du-labo/ (sans légende)
     extra_dir = os.path.join(out, "assets", "img", "vie-du-labo")
     if os.path.isdir(extra_dir):
@@ -848,7 +850,10 @@ def build(root, out):
         figs = ""
         for src, en, fr in pics:
             cap = f"<figcaption>{bi(en, fr)}</figcaption>" if en else ""
-            figs += f'<figure><a href="{esc(src)}" class="lb"><img src="{esc(src)}" alt="" loading="lazy"></a>{cap}</figure>\n'
+            if src:
+                figs += f'<figure><a href="{esc(src)}" class="lb"><img src="{esc(src)}" alt="" loading="lazy"></a>{cap}</figure>\n'
+            else:
+                figs += f'<figure><div class="ph" aria-hidden="true">p ∧ ¬p</div>{cap}</figure>\n'
         ttl = vf.bi("Titre") if vf else ("", "")
         txt = vf.bi("Texte") if vf else ("", "")
         sections_html.append(f'''<section id="lablife" class="wrap section tight">
@@ -903,31 +908,41 @@ def build(root, out):
             hr = f' href="{esc(href)}"' if href else ""
             rows += f'<{tag} class="row"{hr}><span class="num">{esc(bf.text("Code"))}</span><span class="ttl">{bib(bf.bi("Nom"))}</span><span class="dsc">{bib(d)}</span><span class="arrow" aria-hidden="true">{"↗" if href else ""}</span></{tag}>\n'
             bf.unused()
-    more = ""
+    if rows:
+        lab = soft_f.bi("Étiquette") if soft_f else ("", "")
+        ttl = soft_f.bi("Titre") if soft_f else ("", "")
+        sections_html.append(f'''<section id="software" class="wrap section tight">
+<div class="sec-head" style="justify-content: space-between"><div class="sec-head"><p class="label">{bib(lab) if lab[0] else bi("Software", "Logiciels")}</p><h2 class="h2">{bib(ttl) if ttl[0] else bi("Tools we build", "Nos outils")}</h2></div></div>
+<div class="rows">
+{rows}</div>
+</section>''')
+        have.add("software")
+    if soft_f: soft_f.unused()
+
+    vrows, more = "", ""
     if "videos" in S:
         n = S["videos"]; vf = Fields(n, "Vidéos")
         more_url = vf.link("Lien « toutes les conférences »", "Lien toutes les conférences")
+        vlab, vttl = vf.bi("Étiquette"), vf.bi("Titre")
         for b in n.children:
             bf = Fields(b, f"Vidéos › {b.title}")
             if not bf.show(): continue
             href = bf.link("Lien")
             tag = "a" if href else "div"
             hr = f' href="{esc(href)}"' if href else ""
-            rows += f'<{tag} class="row"{hr}><span class="num">{esc(bf.text("Code"))}</span><span class="ttl"><em>{bib(bf.bi("Titre"))}</em></span><span class="dsc">{bib(bf.bi("Détail"))}</span><span class="arrow" aria-hidden="true">{"↗" if href else ""}</span></{tag}>\n'
+            vrows += f'<{tag} class="row"{hr}><span class="num">{esc(bf.text("Code"))}</span><span class="ttl"><em>{bib(bf.bi("Titre"))}</em></span><span class="dsc">{bib(bf.bi("Détail"))}</span><span class="arrow" aria-hidden="true">{"↗" if href else ""}</span></{tag}>\n'
             bf.unused()
         if more_url:
             more = f'<a href="{esc(more_url)}" style="font-weight: 600">{bi("All talks ↗", "Toutes les conférences ↗")}</a>'
         vf.unused()
-    if rows:
-        lab = soft_f.bi("Étiquette") if soft_f else ("", "")
-        ttl = soft_f.bi("Titre") if soft_f else ("", "")
-        sections_html.append(f'''<section id="software" class="wrap section tight">
-<div class="sec-head" style="justify-content: space-between"><div class="sec-head"><p class="label">{bib(lab) if lab[0] else bi("Software &amp; talks", "Logiciels &amp; conférences")}</p><h2 class="h2">{bib(ttl) if ttl[0] else bi("Tools we build", "Nos outils")}</h2></div>{more}</div>
+        if vrows:
+            sections_html.append(f'''<section id="videos" class="wrap section tight">
+<div class="sec-head" style="justify-content: space-between"><div class="sec-head"><p class="label">{bib(vlab) if vlab[0] else bi("Videos &amp; talks", "Vidéos &amp; conférences")}</p><h2 class="h2">{bib(vttl) if vttl[0] else bi("Talks, podcasts, media", "Conférences, podcasts, médias")}</h2></div>{more}</div>
 <div class="rows">
-{rows}</div>
+{vrows}</div>
 </section>''')
-        have.add("software")
-    if soft_f: soft_f.unused()
+            have.add("videos")
+
 
     # ---------- publications
     pnote = ("English-language articles · citations: OpenAlex, updated automatically · cit./yr = citations ÷ years since publication (publication year counted)",
