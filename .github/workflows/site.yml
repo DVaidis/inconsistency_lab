@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -34,6 +34,16 @@ jobs:
 
       - name: Lire le Google Doc et construire le site
         run: python3 generateur/build_site.py --out _site
+
+      - name: Garder dans le dépôt les photos récupérées
+        run: |
+          if [ -n "$(git status --porcelain -- assets/img/team)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add assets/img/team
+            git commit -m "Photos de l'équipe récupérées"
+            git push || echo "Photos non enregistrées dans le dépôt (elles sont quand même sur le site)."
+          fi
 
       - name: Comparer avec la version en ligne
         id: compare
