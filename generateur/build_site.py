@@ -407,8 +407,8 @@ def head(title, desc):
 '''
 
 NAV = [("approach", "Approach", "Approche"), ("research", "Research", "Recherche"), ("projects", "Projects", "Projets"),
-       ("mms", "M&amp;Ms", "M&amp;Ms"), ("team", "Team", "Équipe"), ("lablife", "Lab life", "Vie du labo"), ("publications", "Publications", "Publications"),
-       ("software", "Software", "Logiciels"), ("videos", "Videos", "Vidéos"), ("teaching", "Teaching", "Enseignement"), ("contact", "Contact", "Contact")]
+       ("mms", "M&amp;Ms", "M&amp;Ms"), ("team", "Team", "Équipe"), ("publications", "Publications", "Publications"),
+       ("software", "Software", "Logiciels"), ("videos", "Videos", "Vidéos"), ("teaching", "Teaching", "Enseignement"), ("lablife", "Lab life", "Vie du labo"), ("contact", "Contact", "Contact")]
 
 EGG_SVG = '<svg viewBox="0 0 36 24" width="30" height="20" aria-hidden="true"><rect x="0" y="0" width="11" height="11"/><rect x="12" y="0" width="11" height="11"/><rect x="24" y="0" width="11" height="11"/><rect x="12" y="12" width="11" height="11"/></svg>'
 
@@ -814,7 +814,8 @@ def build(root, out):
     sections_html.append(team)
     f.unused(); have.add("team")
 
-    # ---------- vie du labo (photos « fun time »)
+    # ---------- vie du labo (photos « fun time ») : placée en fin de page, avant le contact
+    lablife_html = ""
     pics = []
     vdir = os.path.join(out, "assets", "img", "vie")
     os.makedirs(vdir, exist_ok=True)
@@ -856,7 +857,7 @@ def build(root, out):
                 figs += f'<figure><div class="ph" aria-hidden="true">p ∧ ¬p</div>{cap}</figure>\n'
         ttl = vf.bi("Titre") if vf else ("", "")
         txt = vf.bi("Texte") if vf else ("", "")
-        sections_html.append(f'''<section id="lablife" class="wrap section tight">
+        lablife_html = (f'''<section id="lablife" class="wrap section tight">
 <div class="sec-head"><p class="label">{bi("Lab life", "Vie du labo")}</p><h2 class="h2">{bib(ttl) if ttl[0] else bi("Not only work", "Pas que du travail")}</h2></div>
 {f'<p class="txt" style="max-width: 720px">{bib(txt)}</p>' if txt[0] else ""}
 <div class="gallery">
@@ -965,6 +966,8 @@ def build(root, out):
 <p class="pub-note">{bib(pnote)}</p>
 </section>''')
     have.add("publications")
+    if lablife_html:
+        sections_html.append(lablife_html)
 
     # ---------- contact + réseau (pied de page)
     pitch, addr, mention = ("", ""), ([], []), ("", "")
